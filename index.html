@@ -52,6 +52,8 @@ ul{list-style:none;margin:0;padding:0}
 .st-skip{background:var(--soft);box-shadow:none}.st-skip .nm{color:var(--skip);text-decoration:line-through}
 .st-skip .go{background:none;border:2px dashed var(--skip);color:var(--skip);font-size:20px}
 .st-next{box-shadow:0 0 0 3px var(--acc)}.st-next .nm::after{content:"  up next";font-size:15px;color:var(--acc);font-family:Nunito,system-ui,sans-serif;font-weight:600}
+.equip{display:block;width:100%;text-align:left}.equip b{display:block;font-size:13px;opacity:.8}.equip span{display:block;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button{min-height:44px;font-size:15px;border-radius:22px}
 .add{width:100%;margin:16px 0;border:2px dashed light-dark(#b9c6d2,#3a4650);background:none;min-height:60px;border-radius:20px;color:var(--mute)}
 nav{position:fixed;inset:auto 0 0 0;display:flex;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{flex:1;border-radius:0;background:none;min-height:64px;font-size:18px;color:var(--mute)}
@@ -137,7 +139,7 @@ const saveJob=id=>put('jobs/'+id);
 const saveRoute=()=>put('app/route');
 
 /* ---------- actions ---------- */
-function startJob(){if(active())return;const id='j'+Date.now(),entries={};for(const h of route.houses)if(h.skip)entries[h.id]={name:h.name,skip:true};jobs[id]={start:Date.now(),end:null,entries,order:route.houses.map(h=>h.id)};saveJob(id);render();toast('Job started '+fT(Date.now()))}
+function startJob(){if(active())return;const id='j'+Date.now(),entries={};for(const h of route.houses)if(h.skip)entries[h.id]={name:h.name,skip:true};jobs[id]={start:Date.now(),end:null,entries,order:route.houses.map(h=>h.id),equip:route.equipDraft||''};saveJob(id);if(route.equipDraft){route.equipDraft='';saveRoute()}render();toast('Job started '+fT(Date.now()))}
 function stopRunning(j,now){for(const e of Object.values(j.entries))if(isRun(e)){e.end=now;e.mins=Math.round((e.end-e.start)/6e3)/10}}
 function startHouse(hid){const a=active();if(!a)return;const now=Date.now();stopRunning(a.j,now);const h=route.houses.find(x=>x.id===hid);a.j.entries[hid]={name:h?h.name:hName(hid)||hid,start:now,end:null,mins:null,skip:false};saveJob(a.id);render()}
 function stopHouse(hid){const a=active();if(!a)return;const e=a.j.entries[hid];if(!isRun(e))return;stopRunning(a.j,Date.now());saveJob(a.id);render();toast(e.name+': '+Math.max(1,Math.round(e.mins))+' min');const nx=document.querySelector('.st-next');if(nx)nx.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
@@ -151,13 +153,14 @@ function armed(btn){if(btn.dataset.armed)return true;const old=btn.textContent;b
 function show(v){view=v;for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-current',b.dataset.v===v);for(const s of['route','hist','avg'])$('#v-'+s).hidden=s!==v;render();scrollTo(0,0)}
 function render(){renderBar();if(view==='route')renderRoute();if(view==='hist')renderHist();if(view==='avg')renderAvg();tick()}
 
+function equipBtn(txt,id){return `<button class="ghost equip" data-act="equip" data-job="${esc(id)}">${txt?`<b>Equipment notes</b><span>${esc(txt)}</span>`:'+ Equipment notes'}</button>`}
 function renderBar(){const a=active(),el=$('#jobbar');const hr=new Date().getHours();$('#hi').textContent=a?'Stay warm out there.':(hr<12?'Good morning.':hr<17?'Good afternoon.':'Good evening.')+' Ready when you are.';
  if(!a){const on=route.houses.filter(h=>!h.skip);const est=on.reduce((s,h)=>s+(+h.avg||0),0);
-  el.innerHTML=`<div class="sub">${route.houses.length} houses on the route · ${on.length} to do · est. ${hm(est)} at houses</div><button class="pri" data-act="startjob">Start job</button>`;return}
+  el.innerHTML=`<div class="sub">${route.houses.length} houses on the route · ${on.length} to do · est. ${hm(est)} at houses</div><button class="pri" data-act="startjob">Start job</button>${equipBtn(route.equipDraft,'')}`;return}
  const j=a.j,ids=jobOrder(j),done=ids.filter(id=>isDone(j.entries[id])).length,todo=ids.filter(id=>{const e=j.entries[id];return!(e&&(e.skip||isDone(e)))});
  const left=todo.reduce((s,id)=>s+(+(route.houses.find(h=>h.id===id)||{}).avg||0),0);
  const pct=ids.length?Math.round((done+ids.filter(id=>(j.entries[id]||{}).skip).length)/ids.length*100):0;
- el.innerHTML=`<div class="prog" title="${pct}% of the route"><i style="width:${pct}%"></i></div><div class="jstat"><span class="big tick" data-from="${j.start}">0:00</span><span class="sub">Started ${fT(j.start)}<br>${done} done · ${todo.length} left · ~${hm(left)} to go</span></div><div class="row"><button class="ghost" data-act="editjob" data-job="${a.id}">Edit job times</button><button class="warn" data-act="finish">Finish job</button></div><button class="ghost" data-act="lock">${lockOn?'Lock screen controls: on':'Turn on lock screen controls (beta)'}</button>`}
+ el.innerHTML=`<div class="prog" title="${pct}% of the route"><i style="width:${pct}%"></i></div><div class="jstat"><span class="big tick" data-from="${j.start}">0:00</span><span class="sub">Started ${fT(j.start)}<br>${done} done · ${todo.length} left · ~${hm(left)} to go</span></div><div class="row"><button class="ghost" data-act="editjob" data-job="${a.id}">Edit job times</button><button class="warn" data-act="finish">Finish job</button></div>${equipBtn(j.equip,a.id)}<button class="ghost" data-act="lock">${lockOn?'Lock screen controls: on':'Turn on lock screen controls (beta)'}</button>`}
 
 function renderRoute(){const a=active(),j=a&&a.j,s=stats();let next=null;
  const ids=j?jobOrder(j):route.houses.map(h=>h.id);
@@ -180,10 +183,10 @@ function report(id){const j=jobs[id],t=jobTotals(j);const L=[];L.push('Snow remo
  for(const hid of jobOrder(j)){const e=j.entries[hid];if(!e||e.skip||!isDone(e))continue;L.push(`${n++}. ${e.name} — ${Math.max(1,Math.round(eMins(e)))} min${e.start&&e.end?` (${fT(e.start)}–${fT(e.end)})`:''}`);if(e.jnote)L.push('   Note: '+e.jnote)}
  for(const hid of jobOrder(j)){const e=j.entries[hid];if(e&&e.jnote&&!isDone(e))L.push(`${e.name}: ${e.jnote}`)}
  const missed=jobOrder(j).filter(h=>{const e=j.entries[h];return!e||(!e.skip&&!isDone(e))}).map(h=>(j.entries[h]||{}).name||hName(h));
- L.push('');L.push(`Houses done: ${t.done} · Time at houses: ${hm(t.mins)}`);if(t.skipped.length)L.push('Skipped: '+t.skipped.join(', '));if(missed.length)L.push('Not logged: '+missed.join(', '));return L.join('\n')}
+ L.push('');L.push(`Houses done: ${t.done} · Time at houses: ${hm(t.mins)}`);if(t.skipped.length)L.push('Skipped: '+t.skipped.join(', '));if(missed.length)L.push('Not logged: '+missed.join(', '));if(j.equip){L.push('');L.push('Equipment notes:');L.push(j.equip)}return L.join('\n')}
 function csv(id){const j=jobs[id],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=[['Date','House','Start','Stop','Minutes','Status','Job note','House note']];
  for(const hid of jobOrder(j)){const e=j.entries[hid]||{},h=route.houses.find(x=>x.id===hid)||{};rows.push([ymd(j.start),e.name||h.name,e.start?fT(e.start):'',e.end?fT(e.end):'',isDone(e)?Math.round(eMins(e)):'',e.skip?'skipped':isDone(e)?'done':'not logged',e.jnote||'',h.note||''])}
- rows.push([ymd(j.start),'JOB TOTAL',fT(j.start),j.end?fT(j.end):'',j.end?Math.round((j.end-j.start)/6e4):'','','','']);return rows.map(r=>r.map(q).join(',')).join('\r\n')}
+ if(j.equip)rows.push([ymd(j.start),'EQUIPMENT NOTES','','','','',j.equip,'']);rows.push([ymd(j.start),'JOB TOTAL',fT(j.start),j.end?fT(j.end):'',j.end?Math.round((j.end-j.start)/6e4):'','','','']);return rows.map(r=>r.map(q).join(',')).join('\r\n')}
 
 
 /* ---------- PDF (built by hand, no library) ---------- */
@@ -211,6 +214,7 @@ function jobPdf(id){const j=jobs[id],t=jobTotals(j),pages=[];let c='',y=0;
   if(e.jnote){const words=T(e.jnote).split(' ');let cur='',k=0;for(const w of words){if((cur+' '+w).length>78&&cur){y-=13;tx(80,y,cur.trim(),9.5,0,.35);cur='';if(++k>2)break}cur+=' '+w}if(cur&&k<=2){y-=13;tx(80,y,cur.trim(),9.5,0,.35)}}
   y-=8;ln(y);y-=16}
  if(y<70)page();ln(y+8,1,0);tx(80,y-8,'Total at houses',11,1);rt(558,y-8,String(Math.round(t.mins)),11,1);
+ if(j.equip){y-=40;if(y<110)page();tx(54,y,'Equipment notes',13,1);y-=18;for(const para of String(j.equip).split(/\n/)){const words=T(para).split(' ');let cur='';const flush=()=>{if(y<60){page()}tx(54,y,cur.trim(),10.5,0,.15);y-=15;cur=''};for(const w of words){if((cur+' '+w).length>92&&cur)flush();cur+=' '+w}if(cur.trim())flush()}}
  tx(54,40,'Generated '+new Date().toLocaleString([],{dateStyle:'medium',timeStyle:'short'}),9,0,.5);page();return pdfBytes(pages)}
 
 function renderHist(){const v=$('#v-hist'),list=sortedJobs();
@@ -219,7 +223,7 @@ function renderHist(){const v=$('#v-hist'),list=sortedJobs();
   v.innerHTML=`<button data-act="back" style="margin-top:14px">‹ All jobs</button><h2>${esc(fD(j.start))}</h2>
   <div class="kpis"><div><b class="num">${t.len!=null?hm(t.len):'–'}</b><span>${fT(j.start)} – ${j.end?fT(j.end):'running'}</span></div><div><b class="num">${hm(t.mins)}</b><span>time at houses</span></div><div><b class="num">${t.done}</b><span>houses done${t.skipped.length?' · '+t.skipped.length+' skipped':''}</span></div></div>
   <div class="row"><button class="pri" data-act="pdf" data-job="${histSel}">Save / send PDF</button></div><div class="row" style="margin-top:10px"><button data-act="copy" data-job="${histSel}">Copy as text</button>${dl?`<button data-act="csv" data-job="${histSel}">CSV</button>`:''}</div>
-  <div class="row" style="margin-top:10px"><button data-act="editjob" data-job="${histSel}">Edit job times</button></div>
+  <div class="row" style="margin-top:10px"><button data-act="editjob" data-job="${histSel}">Edit job times</button><button data-act="equip" data-job="${histSel}">${j.equip?'Edit equipment notes':'+ Equipment notes'}</button></div>${j.equip?`<h3>Equipment notes</h3><div class="card" style="white-space:pre-wrap">${esc(j.equip)}</div>`:''}
   <h3>Houses</h3><p class="muted" style="margin:0">Tap a row to fix its time.</p><table><thead><tr><th>House</th><th>Time</th><th class="n">Min</th></tr></thead><tbody>${rows}</tbody></table>
   <h3>Report</h3><pre id="rep">${esc(report(histSel))}</pre>`;return}
  histSel=null;
@@ -269,6 +273,9 @@ function openHouse(hid,jobId){const h=route.houses.find(x=>x.id===hid);const a=a
  if(h&&!histMode)html+=`<button type="button" class="warn" data-act="remove" style="width:100%;margin-top:14px">Remove from route</button>`;
  sf.innerHTML=html;sheet.showModal()}
 function openAdd(){ctx={type:'add'};sf.innerHTML=`<h2 style="margin-top:0">Add a house</h2><label for="f-name">Name</label><input id="f-name" required><label for="f-avg">Average minutes</label><input id="f-avg" type="number" inputmode="numeric" min="0"><label for="f-note">House notes</label><textarea id="f-note" rows="2"></textarea><label for="f-pos">Put it</label><select id="f-pos"><option value="end">At the end</option><option value="start">At the start</option>${route.houses.map(h=>`<option value="${esc(h.id)}">After ${esc(h.name)}</option>`).join('')}</select><div class="row" style="margin-top:16px"><button type="button" data-act="close">Cancel</button><button class="pri" type="submit">Add</button></div>`;sheet.showModal();$('#f-name').focus()}
+const CHIPS=['Fuel added: ','Engine hours: ','Grease / fluids done','Needs repair: ','Blower / chute issue: ','Tires / tracks: '];
+function openEquip(id){const j=id&&jobs[id];ctx={type:'equip',jobId:id||null};const cur=j?j.equip||'':route.equipDraft||'';
+ sf.innerHTML=`<h2 style="margin-top:0">Equipment notes</h2><p class="muted" style="margin:0">${j?esc(fD(j.start))+'. These go in the job report.':'Pre-trip notes. They go on the next job you start.'}</p><label for="f-equip">Notes</label><textarea id="f-equip" rows="6" placeholder="Fuel, engine hours, maintenance, anything broken">${esc(cur)}</textarea><div class="chips">${CHIPS.map((c,i)=>`<button type="button" data-act="chip" data-i="${i}">${esc(c.replace(/: $/,''))}</button>`).join('')}</div><div class="row" style="margin-top:16px"><button type="button" data-act="close">Cancel</button><button class="pri" type="submit">Save</button></div>`;sheet.showModal()}
 function openJob(id){const j=jobs[id];ctx={type:'job',jobId:id};sf.innerHTML=`<h2 style="margin-top:0">Job times</h2><label for="f-date">Date</label><input id="f-date" type="date" value="${ymd(j.start)}"><div class="g2"><div><label for="f-st">Start</label><input id="f-st" type="time" value="${hhmm(j.start)}" required></div><div><label for="f-en">Finish</label><input id="f-en" type="time" value="${hhmm(j.end)}"></div></div><p class="muted">${j.end?'':'Leave Finish blank while the job is running.'}</p><div class="row" style="margin-top:16px"><button type="button" data-act="close">Cancel</button><button class="pri" type="submit">Save</button></div><button type="button" class="warn" data-act="deljob" style="width:100%;margin-top:14px">Delete this job</button>`;sheet.showModal()}
 
 sf.addEventListener('submit',ev=>{ev.preventDefault();const v=id=>{const el=document.getElementById(id);return el?el.value.trim():null};
@@ -279,6 +286,7 @@ sf.addEventListener('submit',ev=>{ev.preventDefault();const v=id=>{const el=docu
   if(j){const e=j.entries[ctx.hid]||{name:h?h.name:ctx.hid};if(h)e.name=h.name;const base=j.start;const st=atTime(base,v('f-st'),j.start),en=atTime(base,v('f-en'),st||j.start);e.start=st;e.end=en&&st&&en<st?en+864e5:en;e.skip=document.getElementById('f-jskip').checked;e.jnote=v('f-jnote');const mv=v('f-min');
    if(mv!==ctx.origMins&&mv!=='')e.mins=+mv;else if(e.start&&e.end)e.mins=Math.round((e.end-e.start)/6e3)/10;else e.mins=mv===''?null:+mv;
    if(!e.skip&&!e.start&&!e.end&&e.mins==null&&!e.jnote)delete j.entries[ctx.hid];else j.entries[ctx.hid]=e;saveJob(ctx.jobId)}}
+ else if(ctx.type==='equip'){const txt=document.getElementById('f-equip').value.trim();if(ctx.jobId&&jobs[ctx.jobId]){jobs[ctx.jobId].equip=txt;saveJob(ctx.jobId)}else{route.equipDraft=txt;saveRoute()}}
  else if(ctx.type==='job'){const j=jobs[ctx.jobId];const[y,mo,d]=v('f-date').split('-').map(Number);const oldDay=new Date(j.start);oldDay.setHours(0,0,0,0);const nd=new Date(y,mo-1,d);const shift=Math.round((nd-oldDay)/864e5)*864e5;
   const st=atTime(nd.getTime(),v('f-st'));if(!st)return;let en=atTime(nd.getTime(),v('f-en'));if(en&&en<st)en+=864e5;
   if(shift)for(const e of Object.values(j.entries)){if(e.start)e.start+=shift;if(e.end)e.end+=shift}
@@ -286,6 +294,7 @@ sf.addEventListener('submit',ev=>{ev.preventDefault();const v=id=>{const el=docu
  sheet.close();render()});
 sf.addEventListener('click',ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const act=b.dataset.act,i=ctx&&route.houses.findIndex(x=>x.id===ctx.hid);
  if(act==='close')sheet.close();
+ if(act==='chip'){const ta=document.getElementById('f-equip'),c=CHIPS[+b.dataset.i];ta.value=(ta.value.trim()?ta.value.replace(/\s+$/,'')+'\n':'')+c;ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}
  if(act==='up'&&i>0){route.houses.splice(i-1,0,...route.houses.splice(i,1));saveRoute();render();toast('Moved up')}
  if(act==='down'&&i>=0&&i<route.houses.length-1){route.houses.splice(i+1,0,...route.houses.splice(i,1));saveRoute();render();toast('Moved down')}
  if(act==='clear'){for(const id of['f-st','f-en','f-min'])document.getElementById(id).value='';document.getElementById('f-jskip').checked=false;ctx.origMins='x'}
@@ -303,6 +312,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(act==='edit')openHouse(id,job);
  if(act==='add')openAdd();
  if(act==='editjob')openJob(job);
+ if(act==='equip')openEquip(job);
  if(act==='open'){histSel=job;render();scrollTo(0,0)}
  if(act==='back'){histSel=null;render()}
  if(act==='useavg'&&armed(b)){const s=stats();for(const h of route.houses)if(s[h.id])h.avg=Math.round(s[h.id].avg);saveRoute();render();toast('Averages updated')}
@@ -322,7 +332,7 @@ render();setSync();
  if(!db){live=null;setSync();return}
  for(const p of dirty)flush(p);
  const t=setTimeout(()=>{if(!live)$('#sync').textContent='Offline · saved on phone'},10000);
- db.doc('app/route').onSnapshot(s=>{if(!s.metadata.fromCache){live=true;clearTimeout(t)}if(dirty.has('app/route'))return setSync();if(s.exists){const d=clone(s.data());route={houses:Array.isArray(d.houses)?d.houses:[]}}else if(!s.metadata.fromCache)route={houses:[]};lsSave();if(!sheet.open)render();setSync()},()=>{clearTimeout(t);setSync()});
+ db.doc('app/route').onSnapshot(s=>{if(!s.metadata.fromCache){live=true;clearTimeout(t)}if(dirty.has('app/route'))return setSync();if(s.exists){const d=clone(s.data());route={houses:Array.isArray(d.houses)?d.houses:[],equipDraft:typeof d.equipDraft==='string'?d.equipDraft:''}}else if(!s.metadata.fromCache)route={houses:[]};lsSave();if(!sheet.open)render();setSync()},()=>{clearTimeout(t);setSync()});
  db.collection('jobs').onSnapshot(q=>{if(q.metadata.fromCache&&q.empty)return;const next={};for(const d of q.docs)next[d.id]=clone(d.data());for(const p of dirty)if(p.startsWith('jobs/')){const id=p.slice(5);if(jobs[id])next[id]=jobs[id];else delete next[id]}jobs=next;lsSave();if(!sheet.open)render();setSync()},()=>setSync());
 })();
 }
